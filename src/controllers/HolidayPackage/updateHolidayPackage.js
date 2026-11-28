@@ -172,7 +172,7 @@ const updateHolidayPackage = async (req, res) => {
     // ===================================
 
     const themeFile =
-      req.files?.themeImage?.[0];
+      req.files?.themeImg?.[0];
 
     const additionalFiles =
       req.files?.files || [];
