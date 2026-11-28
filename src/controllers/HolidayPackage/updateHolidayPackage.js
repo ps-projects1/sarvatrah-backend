@@ -262,100 +262,138 @@ const updateHolidayPackage = async (req, res) => {
       ];
     }
 
+
     // ===================================
-// VEHICLE IMAGE UPLOAD TO SUPABASE
-// ===================================
+    // VEHICLE IMAGE UPLOAD TO SUPABASE
+    // ===================================
 
-const vehicleImageFile = req.files?.vehicleImages?.[0];
-const vehicleImageIndex = Number(req.body.vehicleImageIndex);
+    const vehicleImageFiles = req.files?.vehicleImages || [];
 
-if (vehicleImageFile) {
-  // Validate the vehicle index.
-  if (
-    !Number.isInteger(vehicleImageIndex) ||
-    vehicleImageIndex < 0 ||
-    !Array.isArray(parsedVehicles) ||
-    vehicleImageIndex >= parsedVehicles.length
-  ) {
-    return res.status(400).json(
-      generateErrorResponse(
-        "Validation Error",
-        "Invalid vehicleImageIndex"
-      )
-    );
-  }
+    // Multer can return a single value or an array for repeated fields.
+    const rawVehicleIndexes = req.body.vehicleImageIndex;
 
-  const selectedVehicle = parsedVehicles[vehicleImageIndex];
+    const vehicleImageIndexes =
+      rawVehicleIndexes === undefined
+        ? []
+        : Array.isArray(rawVehicleIndexes)
+          ? rawVehicleIndexes
+          : [rawVehicleIndexes];
 
-  if (!selectedVehicle?.vehicle_id) {
-    return res.status(400).json(
-      generateErrorResponse(
-        "Validation Error",
-        `No vehicle ID found at index ${vehicleImageIndex}`
-      )
-    );
-  }
+    if (vehicleImageFiles.length > 0) {
+      // Every uploaded image must have a corresponding vehicle index.
+      if (vehicleImageFiles.length !== vehicleImageIndexes.length) {
+        return res.status(400).json(
+          generateErrorResponse(
+            "Validation Error",
+            "Each vehicle image must have a corresponding vehicleImageIndex"
+          )
+        );
+      }
 
-  // Find the actual vehicle document.
-  const vehicleDoc = await vehicleCollection.findById(
-    selectedVehicle.vehicle_id
-  );
+      if (!Array.isArray(parsedVehicles)) {
+        return res.status(400).json(
+          generateErrorResponse(
+            "Validation Error",
+            "Available vehicles must be provided when uploading vehicle images"
+          )
+        );
+      }
 
-  if (!vehicleDoc) {
-    return res.status(404).json(
-      generateErrorResponse(
-        "Vehicle Not Found",
-        `Vehicle ${selectedVehicle.vehicle_id} does not exist`
-      )
-    );
-  }
+      // Process every uploaded vehicle image.
+      for (let i = 0; i < vehicleImageFiles.length; i++) {
+        const vehicleImageFile = vehicleImageFiles[i];
+        const vehicleImageIndex = Number(vehicleImageIndexes[i]);
 
-  // Upload to Supabase.
-  // Do not silently fall back to a local URL if the upload fails.
-  const vehicleImageUrl = await uploadToSupabase(
-    vehicleImageFile.path,
-    vehicleImageFile.originalname,
-    "vehicles"
-  );
+        // Validate the vehicle index.
+        if (
+          !Number.isInteger(vehicleImageIndex) ||
+          vehicleImageIndex < 0 ||
+          vehicleImageIndex >= parsedVehicles.length
+        ) {
+          return res.status(400).json(
+            generateErrorResponse(
+              "Validation Error",
+              `Invalid vehicleImageIndex at image ${i + 1}`
+            )
+          );
+        }
 
-  if (
-    typeof vehicleImageUrl !== "string" ||
-    !vehicleImageUrl.startsWith("https://")
-  ) {
-    throw new Error(
-      "Vehicle image upload did not return a valid Supabase URL"
-    );
-  }
+        const selectedVehicle = parsedVehicles[vehicleImageIndex];
 
-  // Save the Supabase URL to the vehicle record.
-  const vehicleImageObject = {
-  filename: vehicleImageFile.filename || vehicleImageFile.originalname,
-  path: vehicleImageUrl,
-  mimetype: vehicleImageFile.mimetype,
-};
+        if (!selectedVehicle?.vehicle_id) {
+          return res.status(400).json(
+            generateErrorResponse(
+              "Validation Error",
+              `No vehicle ID found at index ${vehicleImageIndex}`
+            )
+          );
+        }
 
-vehicleDoc.img = [
-  ...(vehicleDoc.img || []),
-  vehicleImageObject,
-];
+        // Find the actual vehicle document.
+        const vehicleDoc = await vehicleCollection.findById(
+          selectedVehicle.vehicle_id
+        );
 
-await vehicleDoc.save();
+        if (!vehicleDoc) {
+          return res.status(404).json(
+            generateErrorResponse(
+              "Vehicle Not Found",
+              `Vehicle ${selectedVehicle.vehicle_id} does not exist`
+            )
+          );
+        }
 
-  console.log("Vehicle image uploaded successfully:", {
-    vehicleId: vehicleDoc._id,
-    imageUrl: vehicleImageUrl,
-    vehicleImageIndex,
-  });
+        // Upload the image to Supabase.
+        const vehicleImageUrl = await uploadToSupabase(
+          vehicleImageFile.path,
+          vehicleImageFile.originalname,
+          "vehicles"
+        );
 
-  writeLog({
-    type: "Vehicle image uploaded to Supabase",
-    body: JSON.stringify({
-      vehicleId: vehicleDoc._id,
-      imageUrl: vehicleImageUrl,
-      vehicleImageIndex,
-    }),
-  });
-}
+        if (
+          typeof vehicleImageUrl !== "string" ||
+          !vehicleImageUrl.startsWith("https://")
+        ) {
+          throw new Error(
+            `Vehicle image upload failed for vehicle ${selectedVehicle.vehicle_id}`
+          );
+        }
+
+        // Prepare the image object.
+        const vehicleImageObject = {
+          filename:
+            vehicleImageFile.filename || vehicleImageFile.originalname,
+          path: vehicleImageUrl,
+          mimetype: vehicleImageFile.mimetype,
+        };
+
+        // Append the image to the actual vehicle document.
+        vehicleDoc.img = [
+          ...(vehicleDoc.img || []),
+          vehicleImageObject,
+        ];
+
+        await vehicleDoc.save();
+
+        console.log("Vehicle image uploaded successfully:", {
+          vehicleId: vehicleDoc._id,
+          imageUrl: vehicleImageUrl,
+          vehicleImageIndex,
+          imageNumber: i + 1,
+        });
+
+        writeLog({
+          type: "Vehicle image uploaded to Supabase",
+          body: JSON.stringify({
+            vehicleId: vehicleDoc._id,
+            imageUrl: vehicleImageUrl,
+            vehicleImageIndex,
+            imageNumber: i + 1,
+          }),
+        });
+      }
+    }
+
 
     // Update fields (only if provided)
     if (objectType !== undefined) existingPackage.objectType = objectType;
