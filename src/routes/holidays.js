@@ -10,7 +10,7 @@ const {
 
 const {
   generateHolidayPackagePdf,
-} = require("../controllers/HolidayPackage/holidayPackage.controller"); 
+} = require("../controllers/HolidayPackage/holidayPackage.controller");
 router.post("/upload", upload.single("file"), async (req, res) => {
   try {
     const fileData = req.file;
@@ -34,15 +34,15 @@ const { hotelCollection } = require("../models/hotel");
 const { vehicleCollection } = require("../models/vehicle");
 
 
-route.get("/pdf/:id",generateHolidayPackagePdf);
+route.get("/pdf/:id", generateHolidayPackagePdf);
 
-route.get("/", generalLimiter,async (req, res, next) => {
+route.get("/", generalLimiter, async (req, res, next) => {
   res.status(200).json({
     message: "holiday package homepage",
   });
 });
 
-route.post("/package-list",generalLimiter, async (req, res, next) => {
+route.post("/package-list", generalLimiter, async (req, res, next) => {
   let lowestVehiclePriceAllData = [];
   let hotelOccupancyRateAllData = [];
   let priceMarkupData = [];
@@ -237,7 +237,7 @@ route.post("/package-list",generalLimiter, async (req, res, next) => {
   }
 });
 
-route.get("/packages",generalLimiter, async (req, res, next) => {
+route.get("/packages", generalLimiter, async (req, res, next) => {
   const packageList = await HolidayPackage.find({ active: true });
   // Get Icon
   const getIcons = (args) => {
@@ -272,7 +272,7 @@ route.get("/packages",generalLimiter, async (req, res, next) => {
   res.status(200).json(filterList);
 });
 
-route.get("/package/gallery/:id",generalLimiter, async (req, res, next) => {
+route.get("/package/gallery/:id", generalLimiter, async (req, res, next) => {
   const packageID = req.params.id;
   const packageInfo = await packageCollection.findById(packageID);
 
@@ -280,12 +280,11 @@ route.get("/package/gallery/:id",generalLimiter, async (req, res, next) => {
   res.status(200).json({ message: "working" });
 });
 
-route.post("/package/details/:id",generalLimiter, async (req, res, next) => {
+route.post("/package/details/:id", generalLimiter, async (req, res, next) => {
   try {
     const date = new Date();
-    const currentDate = `${date.getDate()}-${
-      date.getMonth() + 1
-    }-${date.getFullYear()}`;
+    const currentDate = `${date.getDate()}-${date.getMonth() + 1
+      }-${date.getFullYear()}`;
     const packageID = req.params.id;
 
     const body_data = {
@@ -441,7 +440,7 @@ route.post("/package/details/:id",generalLimiter, async (req, res, next) => {
   }
 });
 
-route.get("/package/iti/:id",generalLimiter, async (req, res, next) => {
+route.get("/package/iti/:id", generalLimiter, async (req, res, next) => {
   const packageID = req.params.id;
   let sortedCar;
   const packageInfo = await packageCollection.findById(packageID);
@@ -529,7 +528,7 @@ route.get("/package/iti/:id",generalLimiter, async (req, res, next) => {
   res.status(200).json(result);
 });
 
-route.get("/package/iti/vehicle/update/:id",generalLimiter, async (req, res, next) => {
+route.get("/package/iti/vehicle/update/:id", generalLimiter, async (req, res, next) => {
   const packageID = req.params.id;
   let sortedCar;
   const packageInfo = await packageCollection.findById(packageID);
@@ -583,7 +582,7 @@ route.get("/package/iti/vehicle/update/:id",generalLimiter, async (req, res, nex
   res.status(200).json(sortedCar);
 });
 
-route.get("/package/iti/hotel/update/:id",generalLimiter, async (req, res, next) => {
+route.get("/package/iti/hotel/update/:id", generalLimiter, async (req, res, next) => {
   try {
     const packageID = req.params.id;
     const packageInfo = await packageCollection.findById(packageID);
@@ -841,7 +840,7 @@ route.post("/package", upload.array("files", 10), limitIfFiles(uploadLimiter), a
 });
 
 
-route.post("/package/itinerary",generalLimiter,async (req, res, next) => {
+route.post("/package/itinerary", generalLimiter, async (req, res, next) => {
   const dayCount = req.body.dayCount;
   const packageID = req.body.packageID;
   const place = req.body.place;
@@ -904,7 +903,8 @@ route.post(
   "/createPackage",
   uploads.fields([
     { name: "themeImage", maxCount: 1 },
-    { name: "files", maxCount: 10 }
+    { name: "files", maxCount: 10 },
+    { name: "vehicleImages", maxCount: 20 },
   ]),
   async (req, res) => {
     try {
@@ -1039,126 +1039,134 @@ route.post(
       };
 
 
-/**
- * Upload vehicle images to Supabase and save their URLs
- * in the corresponding vehicle documents.
- *
- * Supports:
- * - One image: vehicleImageIndex = "3"
- * - Multiple images: vehicleImageIndex = "[0,2,3]"
- */
-const vehicleImageFiles = req.files?.vehicleImages || [];
 
-if (vehicleImageFiles.length > 0) {
-  if (!Array.isArray(availableVehicles) || availableVehicles.length === 0) {
-    return res.status(400).json({
-      success: false,
-      message: "availableVehicle is required when uploading vehicle images",
-    });
-  }
+      // ========================================
+      // VEHICLE IMAGE UPLOAD TO SUPABASE
+      // SAVE IMAGE INSIDE PACKAGE VEHICLE ENTRY
+      // ========================================
 
-  // Parse vehicleImageIndex values.
-  let rawIndexes = req.body.vehicleImageIndex;
-  let vehicleIndexes = [];
+      const vehicleImageFiles = req.files?.vehicleImages || [];
 
-  try {
-    if (Array.isArray(rawIndexes)) {
-      vehicleIndexes = rawIndexes.flatMap((value) => {
-        try {
-          const parsed = JSON.parse(value);
-          return Array.isArray(parsed) ? parsed : [parsed];
-        } catch {
-          return [value];
+      if (vehicleImageFiles.length > 0) {
+        if (!Array.isArray(availableVehicles) || availableVehicles.length === 0) {
+          return res.status(400).json({
+            success: false,
+            message: "availableVehicle is required when uploading vehicle images",
+          });
         }
-      });
-    } else if (typeof rawIndexes === "string") {
-      const parsed = JSON.parse(rawIndexes);
-      vehicleIndexes = Array.isArray(parsed) ? parsed : [parsed];
-    } else if (rawIndexes !== undefined) {
-      vehicleIndexes = [rawIndexes];
-    }
-  } catch {
-    return res.status(400).json({
-      success: false,
-      message: "Invalid vehicleImageIndex. Use a number or JSON array of indexes.",
-    });
-  }
 
-  if (vehicleIndexes.length !== vehicleImageFiles.length) {
-    return res.status(400).json({
-      success: false,
-      message:
-        "Provide one vehicleImageIndex for each vehicleImages file.",
-    });
-  }
+        // Parse vehicleImageIndex values.
+        const rawIndexes = req.body.vehicleImageIndex;
+        let vehicleIndexes = [];
 
-  for (let i = 0; i < vehicleImageFiles.length; i++) {
-    const file = vehicleImageFiles[i];
-    const vehicleIndex = Number(vehicleIndexes[i]);
+        try {
+          if (Array.isArray(rawIndexes)) {
+            vehicleIndexes = rawIndexes.flatMap((value) => {
+              try {
+                const parsed = JSON.parse(value);
+                return Array.isArray(parsed) ? parsed : [parsed];
+              } catch {
+                return [value];
+              }
+            });
+          } else if (typeof rawIndexes === "string") {
+            const parsed = JSON.parse(rawIndexes);
+            vehicleIndexes = Array.isArray(parsed) ? parsed : [parsed];
+          } else if (rawIndexes !== undefined) {
+            vehicleIndexes = [rawIndexes];
+          }
+        } catch {
+          return res.status(400).json({
+            success: false,
+            message:
+              "Invalid vehicleImageIndex. Use a number or JSON array of indexes.",
+          });
+        }
 
-    if (
-      !Number.isInteger(vehicleIndex) ||
-      vehicleIndex < 0 ||
-      vehicleIndex >= availableVehicles.length
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: `Invalid vehicleImageIndex: ${vehicleIndexes[i]}`,
-      });
-    }
+        if (vehicleIndexes.length !== vehicleImageFiles.length) {
+          return res.status(400).json({
+            success: false,
+            message: "Provide one vehicleImageIndex for each vehicleImages file.",
+          });
+        }
 
-    const selectedVehicle = availableVehicles[vehicleIndex];
+        const numericIndexes = vehicleIndexes.map(Number);
 
-    if (!selectedVehicle?.vehicle_id) {
-      return res.status(400).json({
-        success: false,
-        message: `No vehicle_id found at availableVehicle index ${vehicleIndex}`,
-      });
-    }
+        // Only one image is allowed for each selected vehicle.
+        if (new Set(numericIndexes).size !== numericIndexes.length) {
+          return res.status(400).json({
+            success: false,
+            message: "Only one image is allowed per selected vehicle.",
+          });
+        }
 
-    const vehicleDoc = await vehicleCollection.findById(
-      selectedVehicle.vehicle_id
-    );
+        for (let i = 0; i < vehicleImageFiles.length; i++) {
+          const file = vehicleImageFiles[i];
+          const vehicleIndex = numericIndexes[i];
 
-    if (!vehicleDoc) {
-      return res.status(404).json({
-        success: false,
-        message: `Vehicle not found: ${selectedVehicle.vehicle_id}`,
-      });
-    }
+          if (
+            !Number.isInteger(vehicleIndex) ||
+            vehicleIndex < 0 ||
+            vehicleIndex >= availableVehicles.length
+          ) {
+            return res.status(400).json({
+              success: false,
+              message: `Invalid vehicleImageIndex: ${vehicleIndexes[i]}`,
+            });
+          }
 
-    // Upload the image to Supabase.
-    const imageUrl = await uploadToSupabase(
-      file.path,
-      file.originalname,
-      "vehicles"
-    );
+          const selectedVehicle = availableVehicles[vehicleIndex];
 
-    if (typeof imageUrl !== "string" || !imageUrl.startsWith("https://")) {
-      throw new Error(
-        `Supabase upload failed for vehicle at index ${vehicleIndex}`
-      );
-    }
+          if (!selectedVehicle?.vehicle_id) {
+            return res.status(400).json({
+              success: false,
+              message: `No vehicle_id found at availableVehicle index ${vehicleIndex}`,
+            });
+          }
 
-    // Store image metadata and the public Supabase URL.
-    // This assumes vehicleSchema.img is an array of objects.
-    vehicleDoc.img = vehicleDoc.img || [];
+          // Validate that the master vehicle exists.
+          const vehicleDoc = await vehicleCollection.findById(
+            selectedVehicle.vehicle_id
+          );
 
-    vehicleDoc.img.push({
-      filename: file.originalname,
-      path: imageUrl,
-      mimetype: file.mimetype,
-    });
+          if (!vehicleDoc) {
+            return res.status(404).json({
+              success: false,
+              message: `Vehicle not found: ${selectedVehicle.vehicle_id}`,
+            });
+          }
 
-    await vehicleDoc.save();
+          // Upload image to Supabase.
+          const imageUrl = await uploadToSupabase(
+            file.path,
+            file.originalname,
+            "vehicles"
+          );
 
-    console.log("Vehicle image saved:", {
-      vehicleId: vehicleDoc._id,
-      vehicleIndex,
-      imageUrl,
-    });
-  }
-}
+          if (
+            typeof imageUrl !== "string" ||
+            !imageUrl.startsWith("https://")
+          ) {
+            throw new Error(
+              `Supabase upload failed for vehicle at index ${vehicleIndex}`
+            );
+          }
+
+          // Save image directly inside this package's vehicle entry.
+          selectedVehicle.image = {
+            filename: file.filename || file.originalname,
+            path: imageUrl,
+            mimetype: file.mimetype,
+          };
+
+          console.log("Package vehicle image uploaded successfully:", {
+            vehicleId: selectedVehicle.vehicle_id,
+            vehicleIndex,
+            imageUrl,
+          });
+        }
+      }
+
 
 
       const createdPackage = await HolidayPackage.create(packageObj);
@@ -1196,7 +1204,7 @@ route.put(
   updateHolidayPackage
 );
 
- 
+
 
 route.put(
   "/package/update/vehicle/:packageId/:vehicleId",

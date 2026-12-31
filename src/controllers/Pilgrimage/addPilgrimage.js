@@ -45,7 +45,7 @@ const addPilrimagePackage = async (req, res) => {
       itinerary,
     } = req.body;
     let selectedHotel;
-    
+
     itinerary = await JSON.parse(JSON.stringify(JSON.parse(itinerary)));
     destinationCity = JSON.parse(destinationCity);
     vehicles = JSON.parse(vehicles);
@@ -93,16 +93,16 @@ const addPilrimagePackage = async (req, res) => {
       active: Joi.boolean().default(false),
       startCity: Joi.string().trim(),
       vehicles: Joi.array()
-  .items(
-    Joi.object({
-      vehicle_id: Joi.string().required(),
-      price: Joi.number().min(0).optional(),
-      rate: Joi.number().min(0).optional(),
-      vehicleType: Joi.string().optional(),
-    }).unknown(true)
-  )
-  .min(1)
-  .required(),
+        .items(
+          Joi.object({
+            vehicle_id: Joi.string().required(),
+            price: Joi.number().min(0).optional(),
+            rate: Joi.number().min(0).optional(),
+            vehicleType: Joi.string().optional(),
+          }).unknown(true)
+        )
+        .min(1)
+        .required(),
     });
 
     const { error } = schema.validate({
@@ -142,25 +142,25 @@ const addPilrimagePackage = async (req, res) => {
     }
 
     // Validate uploaded files.
-// With multer upload.fields(), req.files is an object.
-if (!req.files || Object.keys(req.files).length === 0) {
-  return res.status(400).json(
-    generateErrorResponse(
-      "Validation Error",
-      "At least one image is required"
-    )
-  );
-}
+    // With multer upload.fields(), req.files is an object.
+    if (!req.files || Object.keys(req.files).length === 0) {
+      return res.status(400).json(
+        generateErrorResponse(
+          "Validation Error",
+          "At least one image is required"
+        )
+      );
+    }
 
-// Theme image is required.
-if (!req.files.themeImg || req.files.themeImg.length === 0) {
-  return res.status(400).json(
-    generateErrorResponse(
-      "Validation Error",
-      "Theme image is required"
-    )
-  );
-}
+    // Theme image is required.
+    if (!req.files.themeImg || req.files.themeImg.length === 0) {
+      return res.status(400).json(
+        generateErrorResponse(
+          "Validation Error",
+          "Theme image is required"
+        )
+      );
+    }
 
     // check if the package already exists with package name, selectType and uniqueId
     const existingPackage = await Pilgrimage.findOne({
@@ -207,7 +207,7 @@ if (!req.files.themeImg || req.files.themeImg.length === 0) {
     }
 
     // Validate each vehicle ID
-    for (const x of vehicles) {   
+    for (const x of vehicles) {
       const existingVehicle = await vehicleCollection.findById(x.vehicle_id);
       if (!existingVehicle) {
         return res
@@ -222,123 +222,137 @@ if (!req.files.themeImg || req.files.themeImg.length === 0) {
     }
 
 
-  // -----------------------------
-  // Upload vehicle images to Supabase
-  // -----------------------------
-  const vehicleImageFiles = req.files?.vehicleImages || [];
-  const rawVehicleImageIndexes = req.body.vehicleImageIndex;
 
-  if (vehicleImageFiles.length > 0) {
-    let vehicleImageIndexes = [];
+    // -----------------------------
+    // Upload vehicle images to Supabase
+    // Save images inside pilgrimage package vehicle entries
+    // -----------------------------
 
-    try {
-      if (Array.isArray(rawVehicleImageIndexes)) {
-        vehicleImageIndexes = rawVehicleImageIndexes.flatMap((value) => {
-          if (typeof value === "string") {
-            const parsed = JSON.parse(value);
-            return Array.isArray(parsed) ? parsed : [parsed];
-          }
+    const vehicleImageFiles = req.files?.vehicleImages || [];
+    const rawVehicleImageIndexes = req.body.vehicleImageIndex;
 
-          return Array.isArray(value) ? value : [value];
+    if (vehicleImageFiles.length > 0) {
+      let vehicleImageIndexes = [];
+
+      try {
+        if (Array.isArray(rawVehicleImageIndexes)) {
+          vehicleImageIndexes = rawVehicleImageIndexes.flatMap((value) => {
+            try {
+              const parsed = JSON.parse(value);
+              return Array.isArray(parsed) ? parsed : [parsed];
+            } catch {
+              return [value];
+            }
+          });
+        } else if (typeof rawVehicleImageIndexes === "string") {
+          const parsed = JSON.parse(rawVehicleImageIndexes);
+          vehicleImageIndexes = Array.isArray(parsed) ? parsed : [parsed];
+        } else if (rawVehicleImageIndexes !== undefined) {
+          vehicleImageIndexes = [rawVehicleImageIndexes];
+        }
+      } catch {
+        return res.status(400).json(
+          generateErrorResponse(
+            "Validation Error",
+            "Invalid vehicleImageIndex. Provide a numeric index or a JSON array of indexes."
+          )
+        );
+      }
+
+      if (vehicleImageIndexes.length !== vehicleImageFiles.length) {
+        return res.status(400).json(
+          generateErrorResponse(
+            "Validation Error",
+            "Provide one vehicleImageIndex for each vehicleImages file."
+          )
+        );
+      }
+
+      const numericIndexes = vehicleImageIndexes.map(Number);
+
+      // Only one image per selected vehicle.
+      if (new Set(numericIndexes).size !== numericIndexes.length) {
+        return res.status(400).json(
+          generateErrorResponse(
+            "Validation Error",
+            "Only one image is allowed per selected vehicle."
+          )
+        );
+      }
+
+      for (let i = 0; i < vehicleImageFiles.length; i++) {
+        const file = vehicleImageFiles[i];
+        const vehicleIndex = numericIndexes[i];
+
+        if (
+          !Number.isInteger(vehicleIndex) ||
+          vehicleIndex < 0 ||
+          vehicleIndex >= vehicles.length
+        ) {
+          return res.status(400).json(
+            generateErrorResponse(
+              "Validation Error",
+              `Invalid vehicleImageIndex: ${vehicleImageIndexes[i]}`
+            )
+          );
+        }
+
+        const selectedVehicle = vehicles[vehicleIndex];
+
+        if (!selectedVehicle?.vehicle_id) {
+          return res.status(400).json(
+            generateErrorResponse(
+              "Validation Error",
+              `No vehicle_id found at vehicles index ${vehicleIndex}`
+            )
+          );
+        }
+
+        // Validate that the master vehicle exists.
+        const vehicleDoc = await vehicleCollection.findById(
+          selectedVehicle.vehicle_id
+        );
+
+        if (!vehicleDoc) {
+          return res.status(404).json(
+            generateErrorResponse(
+              "Vehicle Not Found",
+              `Vehicle with ID ${selectedVehicle.vehicle_id} does not exist`
+            )
+          );
+        }
+
+        // Upload image to Supabase.
+        const imageUrl = await uploadToSupabase(
+          file.path,
+          file.originalname,
+          "vehicles"
+        );
+
+        if (
+          typeof imageUrl !== "string" ||
+          !imageUrl.startsWith("https://")
+        ) {
+          throw new Error(
+            `Supabase upload failed for vehicle index ${vehicleIndex}`
+          );
+        }
+
+        // Save image against this pilgrimage package's vehicle entry.
+        selectedVehicle.image = {
+          filename: file.filename || file.originalname,
+          path: imageUrl,
+          mimetype: file.mimetype,
+        };
+
+        console.log("Pilgrimage package vehicle image uploaded:", {
+          vehicleId: selectedVehicle.vehicle_id,
+          vehicleIndex,
+          imageUrl,
         });
-      } else if (typeof rawVehicleImageIndexes === "string") {
-        const parsed = JSON.parse(rawVehicleImageIndexes);
-        vehicleImageIndexes = Array.isArray(parsed) ? parsed : [parsed];
-      } else if (rawVehicleImageIndexes !== undefined) {
-        vehicleImageIndexes = [rawVehicleImageIndexes];
       }
-    } catch (error) {
-      return res.status(400).json(
-        generateErrorResponse(
-          "Validation Error",
-          "Invalid vehicleImageIndex. Provide a numeric index or a JSON array of indexes."
-        )
-      );
     }
 
-    if (vehicleImageIndexes.length !== vehicleImageFiles.length) {
-      return res.status(400).json(
-        generateErrorResponse(
-          "Validation Error",
-          "Provide one vehicleImageIndex for each vehicleImages file."
-        )
-      );
-    }
-
-    for (let i = 0; i < vehicleImageFiles.length; i++) {
-      const file = vehicleImageFiles[i];
-      const vehicleIndex = Number(vehicleImageIndexes[i]);
-
-      if (
-        !Number.isInteger(vehicleIndex) ||
-        vehicleIndex < 0 ||
-        vehicleIndex >= vehicles.length
-      ) {
-        return res.status(400).json(
-          generateErrorResponse(
-            "Validation Error",
-            `Invalid vehicleImageIndex: ${vehicleImageIndexes[i]}`
-          )
-        );
-      }
-
-      const selectedVehicle = vehicles[vehicleIndex];
-
-      if (!selectedVehicle?.vehicle_id) {
-        return res.status(400).json(
-          generateErrorResponse(
-            "Validation Error",
-            `No vehicle_id found at vehicles index ${vehicleIndex}`
-          )
-        );
-      }
-
-      const vehicleDoc = await vehicleCollection.findById(
-        selectedVehicle.vehicle_id
-      );
-
-      if (!vehicleDoc) {
-        return res.status(404).json(
-          generateErrorResponse(
-            "Vehicle Not Found",
-            `Vehicle with ID ${selectedVehicle.vehicle_id} does not exist`
-          )
-        );
-      }
-
-      const imageUrl = await uploadToSupabase(
-        file.path,
-        file.originalname,
-        "vehicles"
-      );
-
-      if (
-        typeof imageUrl !== "string" ||
-        !imageUrl.startsWith("https://")
-      ) {
-        throw new Error(
-          `Supabase upload failed for vehicle index ${vehicleIndex}`
-        );
-      }
-
-      // Store an object, not a raw URL string.
-      vehicleDoc.img = vehicleDoc.img || [];
-
-      vehicleDoc.img.push({
-        filename: file.originalname,
-        path: imageUrl,
-        mimetype: file.mimetype,
-      });
-
-      await vehicleDoc.save();
-
-      console.log("Pilgrimage vehicle image saved:", {
-        vehicleId: vehicleDoc._id,
-        vehicleIndex,
-        imageUrl,
-      });
-    }
-  }
 
     // Validate hotel selections from admin
     for (const item of itinerary) {
@@ -444,42 +458,42 @@ if (!req.files.themeImg || req.files.themeImg.length === 0) {
       }
     }
 
-    
-  // -----------------------------
-  // Calculate recommended pricing
-  // -----------------------------
-  const normalizedPriceMarkup = Number(priceMarkup || 0);
-  const normalizedInflatedPercentage = Number(inflatedPercentage || 0);
 
-  if (
-    !Number.isFinite(normalizedPriceMarkup) ||
-    !Number.isFinite(normalizedInflatedPercentage)
-  ) {
-    return res.status(400).json(
-      generateErrorResponse(
-        "Validation Error",
-        "priceMarkup and inflatedPercentage must be valid numbers"
-      )
+    // -----------------------------
+    // Calculate recommended pricing
+    // -----------------------------
+    const normalizedPriceMarkup = Number(priceMarkup || 0);
+    const normalizedInflatedPercentage = Number(inflatedPercentage || 0);
+
+    if (
+      !Number.isFinite(normalizedPriceMarkup) ||
+      !Number.isFinite(normalizedInflatedPercentage)
+    ) {
+      return res.status(400).json(
+        generateErrorResponse(
+          "Validation Error",
+          "priceMarkup and inflatedPercentage must be valid numbers"
+        )
+      );
+    }
+
+    const pricingSnapshot = await calculateRecommendedPackagePrice(
+      itinerary,
+      vehicles,
+      normalizedPriceMarkup,
+      normalizedInflatedPercentage
     );
-  }
 
-  const pricingSnapshot = await calculateRecommendedPackagePrice(
-    itinerary,
-    vehicles,
-    normalizedPriceMarkup,
-    normalizedInflatedPercentage
-  );
+    if (
+      !pricingSnapshot ||
+      !Number.isFinite(Number(pricingSnapshot.finalCost))
+    ) {
+      throw new Error(
+        "Recommended package pricing calculation returned an invalid finalCost"
+      );
+    }
 
-  if (
-    !pricingSnapshot ||
-    !Number.isFinite(Number(pricingSnapshot.finalCost))
-  ) {
-    throw new Error(
-      "Recommended package pricing calculation returned an invalid finalCost"
-    );
-  }
-
-  pricingSnapshot.finalCost = Number(pricingSnapshot.finalCost);
+    pricingSnapshot.finalCost = Number(pricingSnapshot.finalCost);
 
 
     // Create a new holiday package
@@ -511,10 +525,10 @@ if (!req.files.themeImg || req.files.themeImg.length === 0) {
       itinerary,
 
       basePrice: pricingSnapshot.finalCost,
-recommendedPricing: pricingSnapshot,
+      recommendedPricing: pricingSnapshot,
 
-priceMarkup: normalizedPriceMarkup,
-inflatedPercentage: normalizedInflatedPercentage,
+      priceMarkup: normalizedPriceMarkup,
+      inflatedPercentage: normalizedInflatedPercentage,
       active: active || false,
       startCity: startCity ? startCity.trim() : "",
       themeImg,

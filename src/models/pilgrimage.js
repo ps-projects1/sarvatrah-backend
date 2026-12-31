@@ -95,13 +95,19 @@ const dayItinerarySchema = new dbs.Schema(
 );
 
 // Vehicle Price Schema
+// Vehicle Price Schema
 const vehiclePriceSchema = new dbs.Schema(
-    {
-        vehicle_id: { type: String, required: true },
-        vehicleType: { type: String, required: true },
-        price: { type: Number, required: true, min: 0 },
+  {
+    vehicle_id: { type: String, required: true },
+    vehicleType: { type: String, required: true },
+    price: { type: Number, required: true, min: 0 },
+    image: {
+      filename: { type: String },
+      path: { type: String },
+      mimetype: { type: String },
     },
-    { _id: false }
+  },
+  { _id: false }
 );
 
 // Image Schema
@@ -161,8 +167,9 @@ const pilgrimageSchema = new dbs.Schema(
                 seatLimit: { type: Number, default: 0 },
                 vehicle_id: { type: String },
                 brandName: String,
-                modelName: String
-            }
+                modelName: String,
+                image: imageSchema,
+            },
         ],
 
         highlights: { type: String, required: true },
