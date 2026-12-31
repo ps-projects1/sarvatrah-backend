@@ -262,14 +262,51 @@ const updateHolidayPackage = async (req, res) => {
       ];
     }
 
+    // ===================================
+    // PRESERVE EXISTING PACKAGE VEHICLE IMAGES
+    // ===================================
+
+    if (Array.isArray(parsedVehicles)) {
+      parsedVehicles = parsedVehicles.map((vehicle, index) => {
+        const existingVehicleAtIndex =
+          existingPackage.availableVehicle?.[index];
+
+        const existingVehicleById =
+          existingPackage.availableVehicle?.find(
+            (item) =>
+              item.vehicle_id &&
+              vehicle.vehicle_id &&
+              String(item.vehicle_id) === String(vehicle.vehicle_id)
+          );
+
+        const previousVehicle =
+          existingVehicleAtIndex &&
+            String(existingVehicleAtIndex.vehicle_id || "") ===
+            String(vehicle.vehicle_id || "")
+            ? existingVehicleAtIndex
+            : existingVehicleById;
+
+        return {
+          ...vehicle,
+          images: previousVehicle?.images
+            ? previousVehicle.images.map((image) => ({
+              filename: image.filename,
+              path: image.path,
+              mimetype: image.mimetype,
+            }))
+            : [],
+        };
+      });
+    }
+
 
     // ===================================
     // VEHICLE IMAGE UPLOAD TO SUPABASE
+    // SAVE IMAGES AGAINST HOLIDAY PACKAGE
     // ===================================
 
     const vehicleImageFiles = req.files?.vehicleImages || [];
 
-    // Multer can return a single value or an array for repeated fields.
     const rawVehicleIndexes = req.body.vehicleImageIndex;
 
     const vehicleImageIndexes =
@@ -298,6 +335,40 @@ const updateHolidayPackage = async (req, res) => {
           )
         );
       }
+
+      // Preserve existing images for vehicles already attached to this package.
+      // This is important because parsedVehicles comes from the frontend payload,
+      // which may not contain the previously uploaded image URLs.
+      parsedVehicles = parsedVehicles.map((vehicle, index) => {
+        const existingVehicleAtIndex =
+          existingPackage.availableVehicle?.[index];
+
+        const existingVehicleById =
+          existingPackage.availableVehicle?.find(
+            (item) =>
+              item.vehicle_id &&
+              vehicle.vehicle_id &&
+              String(item.vehicle_id) === String(vehicle.vehicle_id)
+          );
+
+        const previousVehicle =
+          existingVehicleAtIndex &&
+            String(existingVehicleAtIndex.vehicle_id || "") ===
+            String(vehicle.vehicle_id || "")
+            ? existingVehicleAtIndex
+            : existingVehicleById;
+
+        return {
+          ...vehicle,
+          images: previousVehicle?.images
+            ? previousVehicle.images.map((image) => ({
+              filename: image.filename,
+              path: image.path,
+              mimetype: image.mimetype,
+            }))
+            : [],
+        };
+      });
 
       // Process every uploaded vehicle image.
       for (let i = 0; i < vehicleImageFiles.length; i++) {
@@ -329,20 +400,6 @@ const updateHolidayPackage = async (req, res) => {
           );
         }
 
-        // Find the actual vehicle document.
-        const vehicleDoc = await vehicleCollection.findById(
-          selectedVehicle.vehicle_id
-        );
-
-        if (!vehicleDoc) {
-          return res.status(404).json(
-            generateErrorResponse(
-              "Vehicle Not Found",
-              `Vehicle ${selectedVehicle.vehicle_id} does not exist`
-            )
-          );
-        }
-
         // Upload the image to Supabase.
         const vehicleImageUrl = await uploadToSupabase(
           vehicleImageFile.path,
@@ -359,7 +416,7 @@ const updateHolidayPackage = async (req, res) => {
           );
         }
 
-        // Prepare the image object.
+        // Create the package-specific image object.
         const vehicleImageObject = {
           filename:
             vehicleImageFile.filename || vehicleImageFile.originalname,
@@ -367,27 +424,28 @@ const updateHolidayPackage = async (req, res) => {
           mimetype: vehicleImageFile.mimetype,
         };
 
-        // Append the image to the actual vehicle document.
-        vehicleDoc.img = [
-          ...(vehicleDoc.img || []),
-          vehicleImageObject,
-        ];
+        // Save the image inside the selected vehicle of this package.
+        if (!Array.isArray(selectedVehicle.images)) {
+          selectedVehicle.images = [];
+        }
 
-        await vehicleDoc.save();
+        selectedVehicle.images.push(vehicleImageObject);
 
-        console.log("Vehicle image uploaded successfully:", {
-          vehicleId: vehicleDoc._id,
-          imageUrl: vehicleImageUrl,
+        console.log("Package vehicle image uploaded successfully:", {
+          packageId: existingPackage._id,
+          vehicleId: selectedVehicle.vehicle_id,
           vehicleImageIndex,
+          imageUrl: vehicleImageUrl,
           imageNumber: i + 1,
         });
 
         writeLog({
-          type: "Vehicle image uploaded to Supabase",
+          type: "Package vehicle image uploaded to Supabase",
           body: JSON.stringify({
-            vehicleId: vehicleDoc._id,
-            imageUrl: vehicleImageUrl,
+            packageId: existingPackage._id,
+            vehicleId: selectedVehicle.vehicle_id,
             vehicleImageIndex,
+            imageUrl: vehicleImageUrl,
             imageNumber: i + 1,
           }),
         });
@@ -432,15 +490,12 @@ const updateHolidayPackage = async (req, res) => {
       existingPackage.itinerary = parsedItinerary;
     }
 
-    if (
-      Array.isArray(parsedVehicles)
-    ) {
+    if (Array.isArray(parsedVehicles)) {
+      // Save vehicle pricing separately.
+      existingPackage.vehiclePrices = parsedVehicles;
 
-      existingPackage.vehiclePrices =
-        parsedVehicles;
-
-      existingPackage.availableVehicle =
-        parsedVehicles;
+      // Save package-specific vehicle images and details.
+      existingPackage.availableVehicle = parsedVehicles;
     }
 
     // ===================================

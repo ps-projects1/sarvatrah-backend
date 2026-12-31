@@ -1189,7 +1189,7 @@ if (vehicleImageFiles.length > 0) {
 route.put(
   "/updatePackage",
   uploads.fields([
-    { name: "themeImage", maxCount: 1 },
+    { name: "themeImg", maxCount: 1 },
     { name: "files", maxCount: 10 },
     { name: "vehicleImages", maxCount: 20 },
   ]),

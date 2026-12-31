@@ -171,8 +171,11 @@ const holidayPackageSchema = new dbs.Schema(
         seatLimit: { type: Number, default: 0 },
         vehicle_id: { type: String },
         brandName: String,
-        modelName: String
-      }
+        modelName: String,
+
+        // Images belong to this package's vehicle selection
+        images: [imageSchema],
+      },
     ],
 
     highlights: { type: String, required: true },
