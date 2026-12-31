@@ -172,9 +172,7 @@ const holidayPackageSchema = new dbs.Schema(
         vehicle_id: { type: String },
         brandName: String,
         modelName: String,
-
-        // Images belong to this package's vehicle selection
-        images: [imageSchema],
+        image: imageSchema,
       },
     ],
 

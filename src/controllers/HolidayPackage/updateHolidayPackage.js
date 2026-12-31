@@ -263,194 +263,154 @@ const updateHolidayPackage = async (req, res) => {
     }
 
     // ===================================
-    // PRESERVE EXISTING PACKAGE VEHICLE IMAGES
+// PRESERVE EXISTING PACKAGE VEHICLE IMAGES
+// ===================================
+
+if (Array.isArray(parsedVehicles)) {
+  parsedVehicles = parsedVehicles.map((vehicle, index) => {
+    const existingVehicleAtIndex =
+      existingPackage.availableVehicle?.[index];
+
+    const existingVehicleById =
+      existingPackage.availableVehicle?.find(
+        (item) =>
+          item.vehicle_id &&
+          vehicle.vehicle_id &&
+          String(item.vehicle_id) === String(vehicle.vehicle_id)
+      );
+
+    const previousVehicle =
+      existingVehicleAtIndex &&
+      String(existingVehicleAtIndex.vehicle_id || "") ===
+        String(vehicle.vehicle_id || "")
+        ? existingVehicleAtIndex
+        : existingVehicleById;
+
+    return {
+      ...vehicle,
+      image: previousVehicle?.image || null,
+    };
+  });
+}
+
+
     // ===================================
+// VEHICLE IMAGE UPLOAD TO SUPABASE
+// SAVE SINGLE IMAGE AGAINST HOLIDAY PACKAGE
+// ===================================
 
-    if (Array.isArray(parsedVehicles)) {
-      parsedVehicles = parsedVehicles.map((vehicle, index) => {
-        const existingVehicleAtIndex =
-          existingPackage.availableVehicle?.[index];
+const vehicleImageFiles = req.files?.vehicleImages || [];
 
-        const existingVehicleById =
-          existingPackage.availableVehicle?.find(
-            (item) =>
-              item.vehicle_id &&
-              vehicle.vehicle_id &&
-              String(item.vehicle_id) === String(vehicle.vehicle_id)
-          );
+const rawVehicleIndexes = req.body.vehicleImageIndex;
 
-        const previousVehicle =
-          existingVehicleAtIndex &&
-            String(existingVehicleAtIndex.vehicle_id || "") ===
-            String(vehicle.vehicle_id || "")
-            ? existingVehicleAtIndex
-            : existingVehicleById;
+const vehicleImageIndexes =
+  rawVehicleIndexes === undefined
+    ? []
+    : Array.isArray(rawVehicleIndexes)
+      ? rawVehicleIndexes
+      : [rawVehicleIndexes];
 
-        return {
-          ...vehicle,
-          images: previousVehicle?.images
-            ? previousVehicle.images.map((image) => ({
-              filename: image.filename,
-              path: image.path,
-              mimetype: image.mimetype,
-            }))
-            : [],
-        };
-      });
+// Only one image upload per vehicle is supported.
+if (vehicleImageFiles.length > 0) {
+  if (vehicleImageFiles.length !== vehicleImageIndexes.length) {
+    return res.status(400).json(
+      generateErrorResponse(
+        "Validation Error",
+        "Each vehicle image must have a corresponding vehicleImageIndex"
+      )
+    );
+  }
+
+  if (!Array.isArray(parsedVehicles)) {
+    return res.status(400).json(
+      generateErrorResponse(
+        "Validation Error",
+        "Available vehicles must be provided when uploading vehicle images"
+      )
+    );
+  }
+
+  // Prevent multiple images from being uploaded for the same vehicle.
+  const uploadedIndexes = vehicleImageIndexes.map(Number);
+
+  if (new Set(uploadedIndexes).size !== uploadedIndexes.length) {
+    return res.status(400).json(
+      generateErrorResponse(
+        "Validation Error",
+        "Only one image is allowed per selected vehicle"
+      )
+    );
+  }
+
+  for (let i = 0; i < vehicleImageFiles.length; i++) {
+    const vehicleImageFile = vehicleImageFiles[i];
+    const vehicleImageIndex = Number(vehicleImageIndexes[i]);
+
+    if (
+      !Number.isInteger(vehicleImageIndex) ||
+      vehicleImageIndex < 0 ||
+      vehicleImageIndex >= parsedVehicles.length
+    ) {
+      return res.status(400).json(
+        generateErrorResponse(
+          "Validation Error",
+          `Invalid vehicleImageIndex at image ${i + 1}`
+        )
+      );
     }
 
+    const selectedVehicle = parsedVehicles[vehicleImageIndex];
 
-    // ===================================
-    // VEHICLE IMAGE UPLOAD TO SUPABASE
-    // SAVE IMAGES AGAINST HOLIDAY PACKAGE
-    // ===================================
-
-    const vehicleImageFiles = req.files?.vehicleImages || [];
-
-    const rawVehicleIndexes = req.body.vehicleImageIndex;
-
-    const vehicleImageIndexes =
-      rawVehicleIndexes === undefined
-        ? []
-        : Array.isArray(rawVehicleIndexes)
-          ? rawVehicleIndexes
-          : [rawVehicleIndexes];
-
-    if (vehicleImageFiles.length > 0) {
-      // Every uploaded image must have a corresponding vehicle index.
-      if (vehicleImageFiles.length !== vehicleImageIndexes.length) {
-        return res.status(400).json(
-          generateErrorResponse(
-            "Validation Error",
-            "Each vehicle image must have a corresponding vehicleImageIndex"
-          )
-        );
-      }
-
-      if (!Array.isArray(parsedVehicles)) {
-        return res.status(400).json(
-          generateErrorResponse(
-            "Validation Error",
-            "Available vehicles must be provided when uploading vehicle images"
-          )
-        );
-      }
-
-      // Preserve existing images for vehicles already attached to this package.
-      // This is important because parsedVehicles comes from the frontend payload,
-      // which may not contain the previously uploaded image URLs.
-      parsedVehicles = parsedVehicles.map((vehicle, index) => {
-        const existingVehicleAtIndex =
-          existingPackage.availableVehicle?.[index];
-
-        const existingVehicleById =
-          existingPackage.availableVehicle?.find(
-            (item) =>
-              item.vehicle_id &&
-              vehicle.vehicle_id &&
-              String(item.vehicle_id) === String(vehicle.vehicle_id)
-          );
-
-        const previousVehicle =
-          existingVehicleAtIndex &&
-            String(existingVehicleAtIndex.vehicle_id || "") ===
-            String(vehicle.vehicle_id || "")
-            ? existingVehicleAtIndex
-            : existingVehicleById;
-
-        return {
-          ...vehicle,
-          images: previousVehicle?.images
-            ? previousVehicle.images.map((image) => ({
-              filename: image.filename,
-              path: image.path,
-              mimetype: image.mimetype,
-            }))
-            : [],
-        };
-      });
-
-      // Process every uploaded vehicle image.
-      for (let i = 0; i < vehicleImageFiles.length; i++) {
-        const vehicleImageFile = vehicleImageFiles[i];
-        const vehicleImageIndex = Number(vehicleImageIndexes[i]);
-
-        // Validate the vehicle index.
-        if (
-          !Number.isInteger(vehicleImageIndex) ||
-          vehicleImageIndex < 0 ||
-          vehicleImageIndex >= parsedVehicles.length
-        ) {
-          return res.status(400).json(
-            generateErrorResponse(
-              "Validation Error",
-              `Invalid vehicleImageIndex at image ${i + 1}`
-            )
-          );
-        }
-
-        const selectedVehicle = parsedVehicles[vehicleImageIndex];
-
-        if (!selectedVehicle?.vehicle_id) {
-          return res.status(400).json(
-            generateErrorResponse(
-              "Validation Error",
-              `No vehicle ID found at index ${vehicleImageIndex}`
-            )
-          );
-        }
-
-        // Upload the image to Supabase.
-        const vehicleImageUrl = await uploadToSupabase(
-          vehicleImageFile.path,
-          vehicleImageFile.originalname,
-          "vehicles"
-        );
-
-        if (
-          typeof vehicleImageUrl !== "string" ||
-          !vehicleImageUrl.startsWith("https://")
-        ) {
-          throw new Error(
-            `Vehicle image upload failed for vehicle ${selectedVehicle.vehicle_id}`
-          );
-        }
-
-        // Create the package-specific image object.
-        const vehicleImageObject = {
-          filename:
-            vehicleImageFile.filename || vehicleImageFile.originalname,
-          path: vehicleImageUrl,
-          mimetype: vehicleImageFile.mimetype,
-        };
-
-        // Save the image inside the selected vehicle of this package.
-        if (!Array.isArray(selectedVehicle.images)) {
-          selectedVehicle.images = [];
-        }
-
-        selectedVehicle.images.push(vehicleImageObject);
-
-        console.log("Package vehicle image uploaded successfully:", {
-          packageId: existingPackage._id,
-          vehicleId: selectedVehicle.vehicle_id,
-          vehicleImageIndex,
-          imageUrl: vehicleImageUrl,
-          imageNumber: i + 1,
-        });
-
-        writeLog({
-          type: "Package vehicle image uploaded to Supabase",
-          body: JSON.stringify({
-            packageId: existingPackage._id,
-            vehicleId: selectedVehicle.vehicle_id,
-            vehicleImageIndex,
-            imageUrl: vehicleImageUrl,
-            imageNumber: i + 1,
-          }),
-        });
-      }
+    if (!selectedVehicle?.vehicle_id) {
+      return res.status(400).json(
+        generateErrorResponse(
+          "Validation Error",
+          `No vehicle ID found at index ${vehicleImageIndex}`
+        )
+      );
     }
+
+    const vehicleImageUrl = await uploadToSupabase(
+      vehicleImageFile.path,
+      vehicleImageFile.originalname,
+      "vehicles"
+    );
+
+    if (
+      typeof vehicleImageUrl !== "string" ||
+      !vehicleImageUrl.startsWith("https://")
+    ) {
+      throw new Error(
+        `Vehicle image upload failed for vehicle ${selectedVehicle.vehicle_id}`
+      );
+    }
+
+    // Replace the previous image instead of appending to an array.
+    selectedVehicle.image = {
+      filename:
+        vehicleImageFile.filename || vehicleImageFile.originalname,
+      path: vehicleImageUrl,
+      mimetype: vehicleImageFile.mimetype,
+    };
+
+    console.log("Package vehicle image uploaded successfully:", {
+      packageId: existingPackage._id,
+      vehicleId: selectedVehicle.vehicle_id,
+      vehicleImageIndex,
+      imageUrl: vehicleImageUrl,
+    });
+
+    writeLog({
+      type: "Package vehicle image uploaded to Supabase",
+      body: JSON.stringify({
+        packageId: existingPackage._id,
+        vehicleId: selectedVehicle.vehicle_id,
+        vehicleImageIndex,
+        imageUrl: vehicleImageUrl,
+      }),
+    });
+  }
+}
 
 
     // Update fields (only if provided)
